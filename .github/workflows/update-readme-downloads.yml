@@ -1,0 +1,50 @@
+# Keeps the README's download lists current: after every release (desktop or kiosk) is published or deleted, the
+# newest versions of each app are listed with a direct link to their installer. Can also be run by hand.
+name: Update README downloads
+
+on:
+  release:
+    types: [published, deleted]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# One update at a time: releases published close together are listed in turn.
+concurrency:
+  group: readme-downloads
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      # The default branch, not the release's tag.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Rewrite the download lists
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node .github/scripts/update-readme-downloads.mjs
+
+      - name: Commit the README
+        env:
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- README.md; then
+            echo "README.md unchanged."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md
+          git commit -m "Update the download lists"
+          git pull --rebase origin "$BRANCH"
+          git push origin "HEAD:$BRANCH"
